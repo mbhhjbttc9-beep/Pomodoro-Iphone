@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="theme-color" content="#0b0d12"/>
+<title>Pomodoro Pro</title>
+<style>
+:root{
+ --bg:#0b0d12;--panel:rgba(255,255,255,.08);--panel2:rgba(255,255,255,.12);
+ --border:rgba(255,255,255,.12);--text:rgba(255,255,255,.92);--muted:rgba(255,255,255,.65);
+ --danger:rgba(255,77,77,.16);--dangerBorder:rgba(255,77,77,.34);
+ --ringTrack:rgba(255,255,255,.12);--ringFill:rgba(255,255,255,.92);--radius:18px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+ margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+ background:var(--bg);color:var(--text);display:flex;justify-content:center
+}
+.app{width:100%;max-width:520px;display:flex;flex-direction:column;padding:14px;gap:14px}
+
+/* Ring */
+.ringCard{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:12px}
+.ringWrap{display:flex;justify-content:center}
+.ring{width:100%;max-width:360px;aspect-ratio:1/1;position:relative;display:grid;place-items:center}
+svg{width:100%;height:100%}
+.track{stroke:var(--ringTrack)}.fill{stroke:var(--ringFill);transition:.15s}
+.track,.fill{fill:none;stroke-width:14;stroke-linecap:round}
+.time{position:absolute;display:flex;flex-direction:column;align-items:center;gap:6px}
+.clock{font-size:clamp(44px,12vw,72px);font-weight:800}
+.hint{font-size:14px;color:var(--muted)}
+
+/* Controls */
+.controlsCard{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.controls{display:flex;gap:10px;flex-wrap:wrap}
+button{
+ flex:1 1 45%;padding:14px;font-size:16px;font-weight:700;border-radius:14px;
+ border:1px solid var(--border);background:rgba(255,255,255,.1);color:var(--text)
+}
+button.primary{background:rgba(255,255,255,.18)}
+button.danger{background:var(--danger);border-color:var(--dangerBorder)}
+button:disabled{opacity:.45}
+
+/* Info */
+.info{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.pill{
+ background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.1);
+ border-radius:999px;padding:8px 12px;font-size:13px;color:var(--muted)
+}
+
+/* Settings */
+.settingsCard{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.settings{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:420px){.settings{grid-template-columns:1fr}}
+label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+input{
+ padding:12px;font-size:16px;border-radius:14px;border:1px solid var(--border);
+ background:rgba(0,0,0,.25);color:var(--text)
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<div class="ringCard">
+ <div class="ringWrap">
+  <div class="ring">
+   <svg viewBox="0 0 100 100">
+    <g transform="rotate(-90 50 50)">
+     <circle class="track" cx="50" cy="50" r="40"/>
+     <circle class="fill" id="ringFill" cx="50" cy="50" r="40"/>
+    </g>
+   </svg>
+   <div class="time">
+    <div class="clock" id="clock">25:00</div>
+    <div class="hint" id="modeLabel">🍅 Pomodoro</div>
+   </div>
+  </div>
+ </div>
+</div>
+
+<div class="controlsCard">
+ <div class="controls">
+  <button class="primary" id="startBtn">Start</button>
+  <button id="pauseBtn">Pauze</button>
+  <button id="skipBtn">Skip</button>
+  <button class="danger" id="resetBtn">Reset</button>
+ </div>
+ <div class="info">
+  <div class="pill" id="roundPill">Ronde 1 / 4</div>
+  <div class="pill" id="statePill">Gepauzeerd</div>
+ </div>
+</div>
+
+<div class="settingsCard">
+ <div class="settings">
+  <label>Pomodoro (min)<input id="pomodoroMin" type="number" value="25"></label>
+  <label>Pauze (min)<input id="breakMin" type="number" value="5"></label>
+  <label>Rondes<input id="rounds" type="number" value="4"></label>
+  <label>Geluid (Hz)<input id="soundHz" type="number" value="880"></label>
+ </div>
+</div>
+
+</div>
+
+<script>
+const CIRC=2*Math.PI*40;
+const ring=document.getElementById("ringFill");
+ring.style.strokeDasharray=CIRC;
+
+let pomodoro=25*60,pause=5*60,rounds=4;
+let mode="FOCUS",currentRound=1,remaining=pomodoro,running=false;
+const clock=document.getElementById("clock");
+const modeLabel=document.getElementById("modeLabel");
+const roundPill=document.getElementById("roundPill");
+const statePill=document.getElementById("statePill");
+
+function fmt(s){return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function update(){
+ clock.textContent=fmt(remaining);
+ ring.style.strokeDashoffset=CIRC*(1-remaining/(mode==="FOCUS"?pomodoro:pause));
+ modeLabel.textContent=mode==="FOCUS"?"🍅 Pomodoro":"☕ Pauze";
+ roundPill.textContent=`Ronde ${currentRound} / ${rounds}`;
+ statePill.textContent=running?"Loopt":"Gepauzeerd";
+}
+
+setInterval(()=>{
+ if(!running) return;
+ remaining--;
+ if(remaining<=0){
+  if(mode==="FOCUS"){mode="BREAK";remaining=pause}
+  else{
+   currentRound++;
+   if(currentRound>rounds){running=false;statePill.textContent="Klaar";return}
+   mode="FOCUS";remaining=pomodoro
+  }
+ }
+ update();
+},1000);
+
+startBtn.onclick=()=>{
+ pomodoro=+pomodoroMin.value*60;
+ pause=+breakMin.value*60;
+ rounds=+rounds.value||rounds;
+ running=true;
+ update();
+};
+pauseBtn.onclick=()=>{running=false;update()};
+resetBtn.onclick=()=>{running=false;mode="FOCUS";currentRound=1;remaining=pomodoro;update()};
+update();
+</script>
+</body>
+</html>
